@@ -16,4 +16,10 @@ enum CRC32 {
       (remainder >> 8) ^ remainderTable[Int((remainder ^ UInt32(byte)) & 0xFF)]
     } ^ seed
   }
+
+  /// The trailer an `.ace` file ends with: the complemented checksum of everything before it, little-endian.
+  static func trailer(for bytes: some Sequence<UInt8>) -> Data {
+    let complementedCRC = ~checksum(of: bytes)
+    return withUnsafeBytes(of: complementedCRC.littleEndian) { unsafe Data($0) }
+  }
 }

@@ -1,5 +1,29 @@
 import Foundation
 
+extension ChecklistFile {
+  /// Decodes a checklist file. The default group and checklist indexes are optional and
+  /// default to the first checklist of the first group.
+  public convenience init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    try self.init(
+      name: container.decode(String.self, forKey: .name),
+      makeAndModel: container.decode(String.self, forKey: .makeAndModel),
+      aircraftInfo: container.decode(String.self, forKey: .aircraftInfo),
+      manufacturerID: container.decode(String.self, forKey: .manufacturerID),
+      copyright: container.decode(String.self, forKey: .copyright)
+    )
+    groups = try container.decode([ChecklistGroup].self, forKey: .groups)
+    defaultGroupIndex = try container.decodeIfPresent(UInt8.self, forKey: .defaultGroupIndex) ?? 0
+    defaultChecklistIndex =
+      try container.decodeIfPresent(UInt8.self, forKey: .defaultChecklistIndex) ?? 0
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case name, makeAndModel, aircraftInfo, manufacturerID, copyright, groups
+    case defaultGroupIndex, defaultChecklistIndex
+  }
+}
+
 extension Indent: Codable {
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: Key.self)

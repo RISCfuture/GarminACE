@@ -39,6 +39,9 @@ public enum DecoderError: Error {
 
   /// The checksum data at the end of the file was expected but none was found.
   case missingEnd
+
+  /// The checksum at the end of the file doesn't match the file's contents.
+  case checksumMismatch
 }
 
 extension DecoderError: LocalizedError {
@@ -127,6 +130,15 @@ extension DecoderError: LocalizedError {
         #else
           return "Missing end data."
         #endif
+      case .checksumMismatch:
+        #if canImport(Darwin)
+          return String(
+            localized: "Checksum doesn’t match the file’s contents.",
+            comment: "failure reason"
+          )
+        #else
+          return "Checksum doesn’t match the file’s contents."
+        #endif
     }
   }
 
@@ -152,6 +164,14 @@ public enum EncoderError: Error {
 
   /// Output URL cannot be written to.
   case invalidURL
+
+  /**
+   The default group and checklist indexes don't refer to a checklist in the file.
+
+   - Parameter groupIndex: The ``ChecklistFile/defaultGroupIndex``.
+   - Parameter checklistIndex: The ``ChecklistFile/defaultChecklistIndex``.
+   */
+  case invalidDefaultChecklist(groupIndex: UInt8, checklistIndex: UInt8)
 }
 
 extension EncoderError: LocalizedError {
@@ -177,6 +197,17 @@ extension EncoderError: LocalizedError {
         #else
           return "Output URL can’t be written to."
         #endif
+      case let .invalidDefaultChecklist(groupIndex, checklistIndex):
+        #if canImport(Darwin)
+          return String(
+            localized:
+              "No checklist at default group index \(groupIndex, format: .number), checklist index \(checklistIndex, format: .number).",
+            comment: "failure reason"
+          )
+        #else
+          return
+            "No checklist at default group index \(groupIndex), checklist index \(checklistIndex)."
+        #endif
     }
   }
 
@@ -200,6 +231,15 @@ extension EncoderError: LocalizedError {
           )
         #else
           return "Verify that the URL points to a file with write permission."
+        #endif
+      case .invalidDefaultChecklist:
+        #if canImport(Darwin)
+          return String(
+            localized: "Choose a default checklist that exists in the file.",
+            comment: "recovery suggestion"
+          )
+        #else
+          return "Choose a default checklist that exists in the file."
         #endif
     }
   }

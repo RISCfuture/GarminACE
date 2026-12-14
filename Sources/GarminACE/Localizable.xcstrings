@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Checksum doesn’t match the file’s contents." : {
+      "comment" : "failure reason"
+    },
+    "Choose a default checklist that exists in the file." : {
+      "comment" : "recovery suggestion"
+    },
     "Couldn’t decode checklist file." : {
       "comment" : "error description"
     },
@@ -47,6 +53,9 @@
       "comment" : "failure reason"
     },
     "Missing end data." : {
+      "comment" : "failure reason"
+    },
+    "No checklist at default group index %@, checklist index %@." : {
       "comment" : "failure reason"
     },
     "Output URL can’t be written to." : {

@@ -19,6 +19,9 @@ let checklistSet = try ACEFileDecoder().decode(data: data)
 
 See the ``ChecklistFile`` documentation to learn about the model schema.
 
+The checklist the avionics open at startup is ``ChecklistFile/defaultChecklist``. Change it
+by setting ``ChecklistFile/defaultGroupIndex`` and ``ChecklistFile/defaultChecklistIndex``.
+
 A ``ChecklistFile`` can be written back to an `.ace` file using
 ``ACEFileEncoder``:
 
@@ -44,11 +47,11 @@ let decodedChecklistSet = try JSONDecoder().decode(ChecklistFile.self, from: jso
 - ``Checklist/Item``
 - ``Indent``
 
-### Encoding
+### Decoding
 
 - ``ACEFileDecoder``
 
-### Decoding
+### Encoding
 
 - ``ACEFileEncoder``
 

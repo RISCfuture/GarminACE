@@ -43,13 +43,30 @@ public class ACEFileEncoder {
    Writes the `.ace` file data to a `Data` object.
 
    - Parameter data: The `Data` to write to.
+   - Throws: ``EncoderError/invalidDefaultChecklist(groupIndex:checklistIndex:)`` if the
+     file's default checklist indexes don't refer to one of its checklists.
    */
   public func write(to data: inout Data) throws {
-    data.append(Constants.magicNumberAndRevision)
+    try validateDefaultChecklist()
+    encodeHeader(to: &data)
     try encode(set: checklistSet, to: &data)
     try encode(string: Constants.setEnd, to: &data, newline: true)
 
-    data.append(checksum(for: data))
+    data.append(CRC32.trailer(for: data))
+  }
+
+  private func validateDefaultChecklist() throws {
+    guard checklistSet.defaultChecklist == nil else { return }
+    throw EncoderError.invalidDefaultChecklist(
+      groupIndex: checklistSet.defaultGroupIndex,
+      checklistIndex: checklistSet.defaultChecklistIndex
+    )
+  }
+
+  private func encodeHeader(to data: inout Data) {
+    data.append(Constants.signature)
+    data.append(contentsOf: [checklistSet.defaultGroupIndex, checklistSet.defaultChecklistIndex])
+    data.append(Constants.headerTerminator)
   }
 
   private func encode(set: ChecklistFile, to data: inout Data) throws {
@@ -144,10 +161,5 @@ public class ACEFileEncoder {
     }
     data.append(stringData)
     if newline { data.append(self.newline) }
-  }
-
-  private func checksum(for data: Data) -> Data {
-    let complementedCRC = ~CRC32.checksum(of: data)
-    return withUnsafeBytes(of: complementedCRC.littleEndian) { unsafe Data($0) }
   }
 }

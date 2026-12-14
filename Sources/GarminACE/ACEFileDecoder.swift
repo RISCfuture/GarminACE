@@ -15,25 +15,44 @@ public class ACEFileDecoder {
    - Throws: If a parse error occurs.
    */
   public func decode(data: Data) throws -> ChecklistFile {
-    guard data.count >= Constants.headerLength, isValidHeader(data.prefix(Constants.headerLength))
+    let (defaultGroupIndex, defaultChecklistIndex) = try decodeHeader(data)
+    let contents = try verifiedContents(of: data)
+    guard
+      let bodyString = String(
+        data: contents.dropFirst(Constants.headerLength),
+        encoding: .windowsCP1252
+      )
+    else {
+      throw DecoderError.invalidEncoding
+    }
+
+    let checklistFile = try decodeBody(bodyString)
+    checklistFile.defaultGroupIndex = defaultGroupIndex
+    checklistFile.defaultChecklistIndex = defaultChecklistIndex
+    return checklistFile
+  }
+
+  private func decodeHeader(_ data: Data) throws -> (group: UInt8, checklist: UInt8) {
+    let header = Array(data.prefix(Constants.headerLength))
+    guard header.count == Constants.headerLength,
+      header.starts(with: Constants.signature),
+      header.suffix(Constants.headerTerminator.count).elementsEqual(Constants.headerTerminator)
     else {
       throw DecoderError.invalidMagicNumberOrRevision
     }
-    let body = data.advanced(by: Constants.headerLength)
-    guard let bodyString = String(data: body, encoding: .windowsCP1252) else {
-      throw DecoderError.invalidEncoding
-    }
-    return try decodeBody(bodyString)
+    return (header[Constants.defaultIndexesOffset], header[Constants.defaultIndexesOffset + 1])
   }
 
-  private func isValidHeader(_ header: Data) -> Bool {
-    let magicNumber = header.prefix(Constants.magicNumber.count)
-    let revision = header.dropFirst(Constants.magicNumber.count).prefix(4)
-    let terminator = header.suffix(Constants.headerTerminator.count)
-
-    return magicNumber.elementsEqual(Constants.magicNumber)
-      && Constants.knownRevisions.contains { revision.elementsEqual($0) }
-      && terminator.elementsEqual(Constants.headerTerminator)
+  /// Returns the file without its checksum trailer, after checking the trailer against it.
+  private func verifiedContents(of data: Data) throws -> Data {
+    guard data.count >= Constants.headerLength + Constants.checksumLength else {
+      throw DecoderError.missingEnd
+    }
+    let contents = data.dropLast(Constants.checksumLength)
+    guard data.suffix(Constants.checksumLength) == CRC32.trailer(for: contents) else {
+      throw DecoderError.checksumMismatch
+    }
+    return contents
   }
 
   private func decodeBody(_ body: String) throws -> ChecklistFile {
@@ -52,30 +71,11 @@ public class ACEFileDecoder {
   }
 
   private func scanHeader(_ scanner: StringScanner) throws -> ChecklistFile {
-    guard let name = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
-
-    guard let makeAndModel = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
-
-    guard let aircraftInfo = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
-
-    guard let manufacturerID = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
-
-    guard let copyright = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
+    let name = try scanLine(scanner, orThrow: .invalidHeader),
+      makeAndModel = try scanLine(scanner, orThrow: .invalidHeader),
+      aircraftInfo = try scanLine(scanner, orThrow: .invalidHeader),
+      manufacturerID = try scanLine(scanner, orThrow: .invalidHeader),
+      copyright = try scanLine(scanner, orThrow: .invalidHeader)
 
     return ChecklistFile(
       name: name,
@@ -86,16 +86,20 @@ public class ACEFileDecoder {
     )
   }
 
+  /// Scans the rest of the line, which may be empty, and consumes its CRLF.
+  private func scanLine(_ scanner: StringScanner, orThrow error: DecoderError) throws -> String {
+    if scanner.match(Constants.CRLF) { return "" }
+    guard let line = try? scanner.scan(upTo: Constants.CRLF) else { throw error }
+    try scanner.skip(length: Constants.CRLF.unicodeScalars.count)
+    return line
+  }
+
   private func scanGroup(_ scanner: StringScanner) throws -> ChecklistGroup? {
     guard try scanner.scan(length: 1) == Constants.groupStart else { return nil }
 
     guard let indent = try? scanner.scan(length: 1).first else { throw DecoderError.invalidGroup }
 
-    guard let name = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
-
+    let name = try scanLine(scanner, orThrow: .invalidGroup)
     let group = ChecklistGroup(name: name, indent: try parseIndent(indent))
 
     while !scanner.match(Constants.groupEnd) {
@@ -116,11 +120,7 @@ public class ACEFileDecoder {
       throw DecoderError.invalidChecklist
     }
 
-    guard let name = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
-
+    let name = try scanLine(scanner, orThrow: .invalidChecklist)
     let checklist = Checklist(name: name, indent: try parseIndent(indent))
 
     while !scanner.match(Constants.checklistEnd) {
@@ -145,10 +145,7 @@ public class ACEFileDecoder {
     guard let type = ItemType(rawValue: typeChar) else { throw DecoderError.invalidItem }
     let indent = try parseIndent(indentChar)
 
-    guard let content = try? scanner.scan(upTo: Constants.CRLF) else {
-      throw DecoderError.invalidHeader
-    }
-    try scanner.skip(length: 2)
+    let content = try scanLine(scanner, orThrow: .invalidItem)
 
     switch type {
       case .title: return .title(text: content, indent: indent)
@@ -158,10 +155,12 @@ public class ACEFileDecoder {
       case .plaintext: return .plaintext(text: content, indent: indent)
       case .challenge: return .challenge(text: content, indent: indent)
       case .challengeResponse:
-        let parts = (content).split(separator: Constants.challengeResponseSeparator)
-        return Checklist.Item.challengeResponse(
-          challenge: String(parts[0]),
-          response: String(parts[1]),
+        guard let separator = content.firstIndex(of: Constants.challengeResponseSeparator) else {
+          throw DecoderError.invalidItem
+        }
+        return .challengeResponse(
+          challenge: String(content[..<separator]),
+          response: String(content[content.index(after: separator)...]),
           indent: indent
         )
     }

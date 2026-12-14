@@ -24,6 +24,23 @@ public final class ChecklistFile: Codable {
   /// The checklist groups in this file.
   public var groups: [ChecklistGroup]
 
+  /// The zero-based index, within ``groups``, of the group containing the checklist the
+  /// avionics open at startup.
+  public var defaultGroupIndex: UInt8 = 0
+
+  /// The zero-based index, within its group's checklists, of the checklist the avionics
+  /// open at startup.
+  public var defaultChecklistIndex: UInt8 = 0
+
+  /// The checklist the avionics open at startup, or `nil` if ``defaultGroupIndex`` and
+  /// ``defaultChecklistIndex`` don't refer to a checklist in this file.
+  public var defaultChecklist: Checklist? {
+    let groupIndex = Int(defaultGroupIndex), checklistIndex = Int(defaultChecklistIndex)
+    guard groups.indices.contains(groupIndex) else { return nil }
+    let checklists = groups[groupIndex].checklists
+    return checklists.indices.contains(checklistIndex) ? checklists[checklistIndex] : nil
+  }
+
   init(
     name: String,
     makeAndModel: String,

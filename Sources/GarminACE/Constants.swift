@@ -12,15 +12,19 @@ enum Constants {
 
   static let magicNumber = Data([0xF0, 0xF0, 0xF0, 0xF0])
 
-  /// The revision written by ``ACEFileEncoder``.
-  static let currentRevision = Data([0, 1, 1, 0])
+  /// The `.ace` format revision, which follows the magic number.
+  static let formatRevision = Data([0, 1])
 
-  /// Revisions of the `.ace` format ``ACEFileDecoder`` accepts.
-  static let knownRevisions = [Data([0, 1, 0, 0]), currentRevision]
+  /// The magic number and format revision that begin every `.ace` file.
+  static let signature = magicNumber + formatRevision
+
+  /// The offset of the default group index, which the default checklist index follows.
+  static let defaultIndexesOffset = signature.count
+  static let defaultIndexesLength = 2
 
   static let headerTerminator = Data([13, 10])
 
-  static let magicNumberAndRevision = magicNumber + currentRevision + headerTerminator
+  static let headerLength = signature.count + defaultIndexesLength + headerTerminator.count
 
-  static let headerLength = magicNumberAndRevision.count
+  static let checksumLength = 4
 }
